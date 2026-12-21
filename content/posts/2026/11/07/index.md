@@ -2,7 +2,7 @@
 title: "NixOSで、Nixpkg(26.05)が想定する ripgrep の場所が古く、 ビルド (postPatch 処理) に失敗する"
 author: ["sonohen"]
 date: 2026-11-07
-lastmod: 2026-11-07T22:59:56+09:00
+lastmod: 2026-11-08T20:58:37+09:00
 tags: ["NixOS", "Visual-Studio-Code"]
 categories: ["Linux"]
 draft: false
