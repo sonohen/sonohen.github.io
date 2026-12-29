@@ -1,29 +1,16 @@
 ---
-title: "GitHub Pagesに独自ドメインを設定する方法（ムームードメイン + Hugo）"
+title: "GitHub Pagesに独自ドメインを設定する方法｜ムームーDNSの設定例とDNSチェックの対処法"
 date: 2026-02-07T00:00:00+0900
+lastmod: 2026-12-29
 author: "sonohen"
 categories: ["Blog"]
 tags: ["GitHub", "Hugo"]
-description: GitHub Pagesで公開しているHugoブログに、ムームードメインで取得した独自ドメインを設定する手順と、ハマりやすいポイントをまとめました。
+description: 'Hugoで公開したGitHub Pagesに独自ドメインを設定する。A・CNAMEレコードの設定例、公開方法によるCNAMEファイルの扱い、DNSチェックに失敗したときのdigの使い方を紹介する。'
 ---
 
-GitHub Pagesでブログを公開していると、`sonohen.github.io`のようなデフォルトのドメインではなく、独自ドメインでアクセスしたくなる。今回、ムームードメインで取得したドメインをGitHub Pagesに設定したので、その手順と遭遇したトラブルについてまとめる。
+## GitHub Pagesに向けるDNSレコードの設定例
 
-## 全体の流れ
-
-独自ドメインの設定は、大きく以下の5つのステップで行う。
-
-1. ムームードメインでのネームサーバ設定
-2. GitHub側でのドメイン認証
-3. CNAMEファイルの作成
-4. GitHub側でのDNS設定チェック
-5. HTTPS通信の強制
-
-順番に説明していく。
-
-## ムームードメインでのネームサーバ設定
-
-[GitHub公式ドキュメント](https://docs.github.com/ja/pages/configuring-a-custom-domain-for-your-github-pages-site/managing-a-custom-domain-for-your-github-pages-site#about-custom-domain-configuration)を参考に、ムームーDNSで以下のレコードを設定する。
+このブログでは、ムームードメインで取得した `sonohen.net` と、`www.sonohen.net` の両方からアクセスできるようにした。ムームーDNSで設定するレコードは次の5件だ。実際に登録する前に、GitHub側で公開先のドメインを保存しておく。
 
 | サブドメイン | 種別  | 内容              |
 | ------------ | ----- | ----------------- |
@@ -33,103 +20,54 @@ GitHub Pagesでブログを公開していると、`sonohen.github.io`のよう�
 | -            | A     | 185.199.111.153   |
 | www          | CNAME | sonohen.github.io |
 
-Aレコード4つはApexドメイン（`sonohen.net`）をGitHub PagesのIPアドレスに向けるためのもので、CNAMEレコードは`www`サブドメインをGitHub Pagesに向けるためのものである。
 
-### 確認方法
+表の「-」はドメイン直下（Apex）を表す。ムームーDNSではサブドメイン欄を空欄にする。`www` だけを使う場合は最後の行だけでよい。転送先は自分の `ユーザー名.github.io` または `組織名.github.io` に置き換える。リポジトリ名や `https://` は付けない。
 
-```shell
-% dig www.sonohen.net
+## GitHub側で独自ドメインを登録する
+
+1. 第三者によるドメインの使用を防ぐため、先にアカウントの **Settings → Pages → Add a domain** でドメインの所有権を確認しておくとよい。指定されたTXTレコードを登録して認証し、認証後も残しておく。
+2. リポジトリの **Settings → Pages → Custom domain** にメインで使うホスト名を1つ入力し、**Save** を押す。たとえば `sonohen.net` を保存し、表の両方のホストを設定すると、`www.sonohen.net` から `sonohen.net` にリダイレクトされる。
+3. ドメインのネームサーバーがムームーDNSを指していることを確認し、冒頭のレコードを登録する。別のDNSサービスを使っている場合はそちらで設定する。
+
+TXTレコードは所有権の確認に使う。PagesのDNSチェックでは、公開先のホスト名がGitHub Pagesを指しているかを確認する。
+
+### GitHub Actionsとブランチ公開でのCNAMEファイルの違い
+
+DNSのCNAMEレコードと、リポジトリに置く `CNAME` ファイルは別物だ。[GitHubの公式手順](https://docs.github.com/ja/pages/configuring-a-custom-domain-for-your-github-pages-site/managing-a-custom-domain-for-your-github-pages-site)によると、**Settings → Pages → Build and deployment → Source** の選択で扱いが変わる。
+
+| Source | CNAMEファイルの扱い |
+| --- | --- |
+| GitHub Actions | カスタムワークフローでデプロイする場合は不要。既存のファイルも無視される |
+| Deploy from a branch | Custom domainを保存すると、GitHubが公開元に `CNAME` をコミットする。以後の更新でも維持する |
+
+Hugoの生成物で公開用ブランチを上書きする場合は、プロジェクトの `static/CNAME` に保存したホスト名だけを1行で書いておく。これでビルドのたびに `public/CNAME` が生成される。以前はこのブログでもファイルを追加して再ビルドしたが、Actionsで公開する場合、`/CNAME` にHTTPでアクセスできることはDNSチェックの条件に含まれない。
+
+## DNSチェックが通らないときの確認方法
+
+```sh
+dig +short sonohen.net NS
+dig +short sonohen.net A
+dig +short sonohen.net AAAA
+dig +short www.sonohen.net CNAME
 ```
 
-```text
-; <<>> DiG 9.10.6 <<>> sonohen.net
-;; global options: +cmd
-;; Got answer:
-;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 46977
-;; flags: qr rd ra; QUERY: 1, ANSWER: 4, AUTHORITY: 0, ADDITIONAL: 1
+- **NSが想定と違う**場合は、表示されたネームサーバーを管理するサービスでレコードを編集する。
+- **Aの結果が表の4件と違う**場合は、以前のサーバーを指すレコードが残っていないか確認する。順序は問わない。IPv6を設定していなければAAAAの結果は空でよい。設定している場合は公式手順のIPv6アドレスと照合する。
+- **wwwの結果が `sonohen.github.io.` にならない**場合は、登録先と転送先を確認する。同じ `www` にAやAAAAが残っているとCNAMEと競合する。
+- **設定は正しいのに古い値が返る**場合は、NSで確認したサーバーを指定して `dig @ネームサーバー名 sonohen.net A` を実行する。ここで新しい値が返れば、キャッシュの有効期限が切れるのを待ってPagesの画面で再確認する。反映には最大24時間かかることがある。
 
-;; OPT PSEUDOSECTION:
-; EDNS: version: 0, flags:; udp: 512
-;; QUESTION SECTION:
-;sonohen.net. IN A
-
-;; ANSWER SECTION:
-sonohen.net. 3367 IN A 185.199.109.153
-sonohen.net. 3367 IN A 185.199.111.153
-sonohen.net. 3367 IN A 185.199.108.153
-sonohen.net. 3367 IN A 185.199.110.153
-
-;; Query time: 19 msec
-;; SERVER: 2400:4051:4682:c200:32be:3bff:fe4d:9964#53(2400:4051:4682:c200:32be:3bff:fe4d:9964)
-;; WHEN: Sat Feb 07 22:47:33 JST 2026
-;; MSG SIZE  rcvd: 104
-```
-
-## GitHub側でのドメイン認証
-
-`GitHub > Profile > Code, planning and automation > Pages > Add a domain`から、ドメインの認証を行う。指定されたTXTレコードをムームーDNSに登録し、認証を通す。
-
-この認証が行われないと、後続のDNSレコードチェックが失敗するため、必ず先に済ませておく。
-
-## CNAMEファイルの作成
-
-GitHub Pagesが独自ドメインを認識するために、CNAMEファイルをリポジトリに配置する必要がある。
-
-```text
-www.sonohen.net
-```
-
-Hugoで`stack`テーマを使っている場合は、`themes/stack/static/CNAME`に配置する。こうすることで、ビルド時に公開ディレクトリのルートにCNAMEファイルが生成される。
-
-## GitHub側でのDNS設定チェック
-
-`リポジトリ > Settings > Code and automation > Pages > Custom domain`に独自ドメインを入力すると、GitHubがDNS設定をチェックしてくれる。
-
-このチェックが通るためには、事前に以下の3つが完了している必要がある。
-
-- ネームサーバにA、TXT、CNAMEレコードが追加されていること
-- CNAMEファイルが公開され、外部からアクセス可能であること
-- GitHubでドメイン認証が完了していること
-
-## HTTPS通信の強制
-
-`リポジトリ > Settings > Code and automation > Pages > Enforce HTTPS`にチェックを入れることで、HTTP通信が無効になり、HTTPS通信が強制される。
-
-## ハマったポイント
-
-設定自体はシンプルだが、2つのトラブルに遭遇した。
-
-### ドメイン認証が通らない
+### ムームーDNSでドメイン認証が通らなかった原因
 
 ムームーDNSでTXTレコードを作成する際、ホスト名に`_github-pages-challenge-sonohen.sonohen.net`と入力していた。しかし、ムームーDNSでは`.sonohen.net`が自動的に付与されるため、実際に作成されたホスト名は`_github-pages-challenge-sonohen.sonohen.net.sonohen.net`になっていた。
 
 ホスト名を`_github-pages-challenge-sonohen`に修正することで解決した。
 
-#### 確認方法
-
-```shell
-% dig _github-pages-challenge-sonohen.sonohen.net +nostats +nocomments +nocmd TXT
+```sh
+dig +short _github-pages-challenge-sonohen.sonohen.net TXT
 ```
 
-```text
-; <<>> DiG 9.10.6 <<>> _github-pages-challenge-sonohen.sonohen.net +nostats +nocomments +nocmd TXT
-;; global options: +cmd
-;_github-pages-challenge-sonohen.sonohen.net. IN TXT
-_github-pages-challenge-sonohen.sonohen.net. 3541 IN TXT "ひみつ（でもないが）"
-```
+GitHubが指定した値が返ったら、認証画面で **Verify** を押す。
 
-### DNSチェックが通らない
+## HTTPS通信の強制
 
-`Custom domain`の認証が通らなかった原因は、GitHubが`http://www.sonohen.net/CNAME`にアクセスできなかったためだった。
-
-CNAMEファイルには`www.sonohen.net`を記載しておく必要があり、かつ外部からアクセス可能でなければならない。また、DNSチェックが通っていない時点ではHTTPS通信ができないため、HTTPでアクセスされる点にも注意が必要である。
-
-対処として、以下の手順を踏んだ。
-
-1. CNAMEファイルを作成し、`static/CNAME`に配置
-2. サイトをリビルド
-3. `http://www.sonohen.net/CNAME`にアクセスできることを確認
-
-## まとめ
-
-GitHub Pagesへの独自ドメイン設定は、DNS設定・ドメイン認証・CNAMEファイル配置・DNSチェック・HTTPS強制の5ステップで完了する。特にムームーDNSでは、ホスト名にドメインが自動付与される仕様に注意が必要だった。
+DNSチェックが通り、証明書が発行されたら、リポジトリの **Settings → Pages → Enforce HTTPS** を有効にする。最後に、ドメイン直下と `www` の両方で、保存したホスト名のHTTPSページに移動することを確認する。

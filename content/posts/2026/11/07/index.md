@@ -1,13 +1,13 @@
 ---
-title: "NixOSで、Nixpkg(26.05)が想定する ripgrep の場所が古く、 ビルド (postPatch 処理) に失敗する"
+title: "NixOS 26.05でVSCodeのビルドに失敗する原因と対処法（ripgrep・postPatch）"
 author: ["sonohen"]
 date: 2026-11-07
-lastmod: 2026-11-08T20:58:37+09:00
+lastmod: 2026-12-29
 tags: ["NixOS", "Visual-Studio-Code"]
 categories: ["Linux"]
 draft: false
 toc: true
-description: "NixOS 26.05を更新しようとしたところ、VSCodeのビルド処理に失敗した。ripgrepのパスについて、postPatch処理で想定しているパスと、実際に配置されているパスとが相違していたことが原因である。今回は、暫定処理としてhome-vscode.nixにパスを書き換える記述を追加することで回避した。"
+description: 'NixOS 26.05でVSCode 1.144.0のビルド中に「rm: cannot remove」「No such file or directory」が出た。移動したripgrepのパスを確認し、home-vscode.nixでpostPatchを一時的に修正した。'
 ---
 
 ## 環境 {#環境}
@@ -17,7 +17,7 @@ description: "NixOS 26.05を更新しようとしたところ、VSCodeのビル�
 -   ****VSCode****: 1.144.0
 
 
-## 事象 {#事象}
+## patchPhaseで「rm: cannot remove」と「No such file or directory」が出る {#事象}
 
 NixOSを再構築( `sudo nixos-rebuild switch --flake ./nixos#thinkpad` )したところ、 `patchPhase` にてripgrep (`rg`)の削除に失敗し、再構築できなかった。
 
@@ -36,10 +36,8 @@ error: Cannot build '/nix/store/19qb09s88pznbvg93wj4gi40gfa74h6y-vscode-1.144.0.
        For full logs, run:
          nix log /nix/store/19qb09s88pznbvg93wj4gi40gfa74h6y-vscode-1.144.0.drv
 ```
-<div class="src-block-caption">
-  <span class="src-block-number">Code Snippet 1:</span>
-  エラーメッセージの抜粋
-</div>
+
+エラーメッセージの抜粋
 
 `nix log /nix/store/19qb09s88pznbvg93wj4gi40gfa74h6y-vscode-1.144.0.drv` の実行結果は次の通りである。
 
@@ -53,13 +51,11 @@ Running phase: patchPhase
 @nix { "action": "setPhase", "phase": "patchPhase" }
 rm: cannot remove 'resources/app/node_modules/@vscode/ripgrep/bin/rg': No such file or directory
 ```
-<div class="src-block-caption">
-  <span class="src-block-number">Code Snippet 2:</span>
-  <code>nix log /nix/store/19qb09s88pznbvg93wj4gi40gfa74h6y-vscode-1.144.0.drv</code> の実行結果
-</div>
+
+`nix log /nix/store/19qb09s88pznbvg93wj4gi40gfa74h6y-vscode-1.144.0.drv` の実行結果
 
 
-## 原因 {#原因}
+## 原因はpostPatchが参照するripgrepのパス {#原因}
 
 `pkgs/applications/editors/vscode/generic.nix` の `postPatch` 処理で指定されているLinux向けのripgrep (`rg`)のパス ( `@vscode/ripgrep/bin/rg` )が、
 VS Code 1.144.0での実際の配置先のパス ( `@vscode/ripgrep-universal/bin/linux-x64/rg` ) と相違している。そのため、前者のパスを前提として実行される `rm` の処理が失敗することが原因である。
@@ -85,10 +81,8 @@ else
     chmod +x ${vscodeRipgrep}
   ''
 ```
-<div class="src-block-caption">
-  <span class="src-block-number">Code Snippet 1:</span>
-  <code>pkgs/applications/editors/vscode/generic.nix</code> の <code>postPatch</code> 処理で指定されているLinux向けのripgrep (<code>rg</code>)のパス(該当箇所抜粋)
-</div>
+
+`pkgs/applications/editors/vscode/generic.nix` の `postPatch` 処理で指定されているLinux向けのripgrep (`rg`)のパス(該当箇所抜粋)
 
 ソースコード: [/pkgs/applications/editors/vscode/generic.nix#L410付近](https://github.com/NixOS/nixpkgs/blob/c56a87d8e41ce69bd2af57eb35dcc117a9dfca33/pkgs/applications/editors/vscode/generic.nix#L410)
 
@@ -98,10 +92,8 @@ export function binPathFor({ os, arch }) {
     return path.join(_packageRoot, 'bin', `${os}-${arch}`, binaryName);
 }
 ```
-<div class="src-block-caption">
-  <span class="src-block-number">Code Snippet 2:</span>
-  VS Code 1.144.0で ripgrep ( <code>rg</code> )が実際に配置されるパス
-</div>
+
+VS Code 1.144.0で ripgrep ( `rg` )が実際に配置されるパス
 
 `${os}` は `linux` 、 `${arch}` は `x64` 、 `binaryName` は `rg` となる。そのため、パッケージのルートディレクトリを基準とした配置先は `bin/linux-x64/rg` であり、Nixのビルド時に基準とするパスは `/resources/app/node_modules/@vscode/ripgrep-universal/bin/linux-x64/rg` となる。
 

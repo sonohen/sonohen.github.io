@@ -1,12 +1,13 @@
 ---
-title: "DockerのAppArmor適用失敗：プロファイルの読み込みとreadby権限で対処"
+title: "UbuntuでDockerコンテナが起動しない｜AppArmorのDENIEDログとreadby権限の対処法"
 author: "sonohen"
 date: 2026-10-12
+lastmod: 2026-12-29
 categories: ["Linux"]
 tags: ["Linux", "Ubuntu"]
 draft: false
 toc: true
-description: "UbuntuでCodex用Dockerコンテナが起動できなかった原因を、AppArmorの拒否ログから調査。カスタムプロファイルの読み込みとreadby権限の追加、ホストへの配置、適用結果の確認を説明する。"
+description: 'Dockerの「unable to apply apparmor profile」をUbuntuの拒否ログから調査。「label not found」はプロファイルの読み込みで解消し、起動後に拒否されたbubblewrapの操作にはreadby権限を追加した。'
 ---
 
 UbuntuでCodex用のDockerコンテナを起動したところ、AppArmorプロファイルの適用に失敗した。原因は、起動時に指定したカスタムプロファイルがホストに読み込まれていなかったことだった。読み込むとコンテナは起動したが、続いてコンテナ内のbubblewrapで権限不足が見つかり、プロファイルの修正も必要になった。
@@ -36,7 +37,7 @@ AppArmorは、プロセスが実行できる操作をプロファイルで制限
 
 以下のコマンドは、Dockerデーモンが動いているUbuntuホストの通常のユーザー端末で実行する。パスとプロファイル名は自分の環境に合わせて読み替える必要がある。掲載するルールは既存プロファイルの変更箇所であり、プロファイル全体ではない。
 
-## 発生したエラーと環境
+## Docker起動時の「unable to apply apparmor profile」
 
 実行したのは、自作のCodex用Docker起動スクリプトだ。このスクリプトは、コンテナの起動時に`codex-bwrap`を指定する。
 
@@ -64,7 +65,7 @@ docker: Error response from daemon: failed to create task for container: failed 
 | AppArmor parser | 5.0.2 |
 | AppArmor | 有効、`codex-bwrap`を指定 |
 
-## 起動時の拒否ログから、プロファイル未読み込みを確認する
+## AppArmorのDENIEDログで「label not found」を確認する
 
 エラー末尾は`no such file or directory`だが、Codexが確認すると、ホストの`/proc/thread-self/attr/apparmor/exec`は存在していた。
 
@@ -100,7 +101,7 @@ sudo aa-status | rg 'codex-bwrap'
 
 実行した結果、`apparmor_parser`の終了コードは0となり、`aa-status`にも`codex-bwrap`が表示された。コンテナの`docker inspect`でも同じプロファイル名を確認でき、元のOCI起動エラーは解消した。
 
-## 起動後の拒否ログから、readby権限を追加する
+## 起動後の `denied_mask="readby"` に対処する
 
 コンテナへの適用を確認した後、Linux Kernelのログに別の拒否が出ていた。`comm="bwrap"`はbubblewrapのプロセスを示す。最初の起動エラーが解消しても、プロファイルの内容が実行時の操作に足りるとは限らなかった。
 
