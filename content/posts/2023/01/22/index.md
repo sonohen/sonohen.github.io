@@ -1,5 +1,5 @@
 ---
-title: "Elastic Beanstalkを試してみる"
+title: "AWS Elastic Beanstalkの使い方｜アプリの作成からBlue/Greenデプロイまで"
 date: 2023-01-22T03:26:59Z
 categories:
   - Cloud

@@ -1,5 +1,5 @@
 ---
-title: "Ubuntuの通信がNextDNSを経由せずにハマった話"
+title: "UbuntuでNextDNSが有効にならない原因と対処法｜nmcli・resolvectlによるDNS設定"
 author: ["sonohen"]
 date: 2026-10-04
 tags: ["NextDNS", "Ubuntu"]

@@ -1,5 +1,5 @@
 ---
-title: "SAMを使ってみる"
+title: "AWS SAMの使い方｜ローカルテストからAPIのデプロイまで"
 date: 2023-01-23T10:50:30Z
 categories:
   - Cloud
