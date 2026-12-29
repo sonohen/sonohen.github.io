@@ -86,6 +86,5 @@ sonohen
 
 ## 注意書き
 
-- このブログでは、広告配信サービス「Google AdSense」の利用を予定しており、現在は導入準備中です。アクセス解析や広告配信に伴う情報の取り扱いについては、[プライバシーポリシー]({{< relref "/page/privacy" >}})をご覧ください。
 - このブログではアフィリエイトは利用していません。今後も利用しません。
 - 生成AIを使って生成した記事には「[PartiallyOrFullyWrittenByAI](/tags/partiallyorfullywrittenbyai)」というタグをつけています。Claude Codeを利用した可能性を探るために作成し、投稿しています。
